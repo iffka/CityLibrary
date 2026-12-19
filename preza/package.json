@@ -1,0 +1,11 @@
+{
+  "name": "2024-08-21-kubecon-hk",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "slidev build",
+    "build-base": "slidev build --out ../../dist/nekoayaka/2024-08-21-kubecon-hk --base /nekoayaka/2024-08-21-kubecon-hk/",
+    "dev": "slidev  --open --remote",
+    "export": "slidev export --with-clicks --per-slide --wait-until none"
+  }
+}
