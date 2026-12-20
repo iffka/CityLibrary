@@ -30,10 +30,10 @@ fonts:
 
   <div v-click="1" text-center pt-12>
     <div text-xs>CITYLIBRARY / POSTGRESQL</div>
-    <p>Проект по базам данных</p>
+    <p>Проджект по базам данных</p>
     <div grid grid-cols-2 gap-12 mt-6>
-      <div><strong text-2xl>Тимофеев Дмитрий</strong><br>Занимался проектированием таблиц и загрузкой данных</div>
-      <div><strong text-2xl>Болохов Кирилл</strong><br>Занимался запросами, представлением, процедурами и триггерами</div>
+      <div><strong text-2xl>Тимофеев Дмитрий</strong><br></div>
+      <div><strong text-2xl>Болохов Кирилл</strong><br></div>
     </div>
   </div>
 </div>
@@ -91,26 +91,9 @@ class: py-10
       <h2>Абонементы и читатели</h2>
       <p><code>subscription_readers</code> позволяет привязать нескольких читателей к семейному абонементу.</p>
     </div>
-    <Link to="9">Полная ER-диаграмма ↗</Link>
+    <Link to="13">Полная ER-диаграмма ↗</Link>
   </div>
 </div>
-
-
-
----
-class: py-10
----
-
-# Развёртывание и тестовые данные
-
-<div grid grid-cols-3 gap-6 mt-8>
-  <div><strong text-3xl>16</strong><br>таблиц</div>
-  <div><strong text-3xl>5 141</strong><br>строка всего</div>
-</div>
-
-- `00_database.sql` — создаёт базу PostgreSQL
-- `install.sql` — разворачивает схему и загружает данные
-- `08_checks.sql` — сверяет объём и проверяет данные
 
 
 
@@ -129,20 +112,77 @@ class: py-10
       <li>Популярные жанры у читателей до 18 лет</li>
       <li>Читатели с более чем тремя активными абонементами</li>
     </ul>
-    <code>06_queries.sql</code>
   </section>
-  <section v-click class="framed-card">
-    <h2>Два отчёта по активности</h2>
-    <div>
-      <code>v_book_popularity</code>
-      <p>Топ-5 книг в каждом жанре за последний год</p>
-    </div>
-    <div>
-      <code>v_reader_activity</code>
-      <p>Выдачи и посещённые мероприятия по читателям за последний месяц</p>
-    </div>
-  </section>
+
 </div>
+
+---
+class: py-10 query-slide
+---
+
+# Книги с просрочкой больше 30 дней
+
+```sql
+SELECT b.title AS book, r.full_name AS reader,
+       CURRENT_DATE - l.due_date AS overdue_days
+FROM city_library.loans l
+JOIN city_library.books b ON b.id = l.book_id
+JOIN city_library.readers r ON r.id = l.reader_id
+WHERE l.return_date IS NULL
+  AND l.due_date < CURRENT_DATE - 30
+ORDER BY overdue_days DESC, l.id;
+```
+
+
+---
+class: py-10 query-slide
+---
+
+# Топ-10 авторов по числу выдач
+
+```sql
+SELECT a.id AS author_id, a.full_name AS author,
+       COUNT(l.id) AS loans_count
+FROM city_library.authors a
+JOIN city_library.book_authors ba ON ba.author_id = a.id
+JOIN city_library.loans l ON l.book_id = ba.book_id
+GROUP BY a.id, a.full_name
+ORDER BY loans_count DESC, a.id
+LIMIT 10;
+```
+
+
+---
+class: py-10 query-slide
+---
+
+# Популярные жанры у читателей до 18 лет
+
+```sql
+SELECT g.name AS genre, COUNT(*) AS loans_count
+FROM city_library.loans l
+JOIN city_library.books b ON b.id = l.book_id
+JOIN city_library.genres g ON g.id = b.genre_id
+JOIN city_library.readers r ON r.id = l.reader_id
+WHERE EXTRACT(YEAR FROM AGE(CURRENT_DATE, r.birth_date)) < 18
+GROUP BY g.id, g.name
+ORDER BY loans_count DESC, g.id;
+```
+
+
+---
+class: py-10 query-slide
+---
+
+# Читатели с более чем тремя активными абонементами
+
+```sql
+SELECT full_name, active_subscriptions
+FROM city_library.v_reader_subscriptions
+WHERE active_subscriptions > 3
+ORDER BY active_subscriptions DESC, id;
+```
+
 
 ---
 class: py-10
@@ -206,26 +246,47 @@ class: py-10
 
 # Демонстрация в PostgreSQL
 
+<div class="demo-grid">
+  <div class="demo-context">
+    <section>
+      <h2>Выдача и возврат</h2>
+      <p>Смена статуса и отказ при исчерпанном лимите.</p>
+    </section>
+    <section>
+      <h2>Очередь бронирования</h2>
+      <p>Освободившийся экземпляр получает первый читатель в очереди.</p>
+    </section>
+    <section>
+      <h2>Штраф и оплата</h2>
+      <p>Порог 500 ₽, блокировка при 510 ₽ и снятие блокировки после оплаты.</p>
+    </section>
+    <section>
+      <h2>Запись на мероприятие</h2>
+      <p>Регистрация на последнее свободное место.</p>
+    </section>
+  </div>
+  <section class="demo-sql">
+    <h2>Выдача и возврат в одной транзакции</h2>
+
+```sql
+BEGIN;
+SET LOCAL search_path TO city_library, public;
+CALL check_issue(1, 10, 1);
+CALL issue_book(1, 10, 1, CURRENT_DATE + 7);
+SELECT status FROM v_loan_status
+WHERE reader_id = 1 AND book_id = 10;
+CALL return_reader_book(1, 10);
+SELECT status FROM v_loan_status
+WHERE reader_id = 1 AND book_id = 10;
+ROLLBACK;
+```
+
+  </section>
+</div>
+
 Сценарии в `sql/07_demo.sql`
 
-<div grid grid-cols-2 gap-x-8 gap-y-3 mt-6>
-  <div>
-    <h2>Выдача и возврат</h2>
-    <p>Успешная выдача, смена статуса после возврата, отказ при исчерпанном лимите.</p>
-  </div>
-  <div>
-    <h2>Очередь бронирования</h2>
-    <p>После возврата экземпляр получает первый читатель в очереди.</p>
-  </div>
-  <div>
-    <h2>Штраф и оплата</h2>
-    <p>Граница 500 ₽, блокировка при 510 ₽ и снятие блокировки после оплаты.</p>
-  </div>
-  <div>
-    <h2>Запись на мероприятие</h2>
-    <p>Регистрация читателя на последнее свободное место.</p>
-  </div>
-</div>
+
 
 ---
 class: py-10
